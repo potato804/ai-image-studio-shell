@@ -18,7 +18,7 @@ jobs:
       - name: Setup Tauri v2 Project
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist, src-tauri/src | Out-Null
+          New-Item -ItemType Directory -Force dist, src-tauri/src, src-tauri/capabilities | Out-Null
           '<!doctype html><title>shell</title>' | Set-Content dist/index.html
           npm init -y
           npm install -D @tauri-apps/cli@2
@@ -67,9 +67,38 @@ jobs:
               "security": {
                 "csp": null
               }
+            },
+            "bundle": {
+              "icon": [
+                "icons/32x32.png",
+                "icons/128x128.png",
+                "icons/128x128@2x.png",
+                "icons/icon.icns",
+                "icons/icon.ico"
+              ]
             }
           }
           '@ | Set-Content src-tauri/tauri.conf.json
+
+          @'
+          {
+            "$schema": "../gen/schemas/desktop-schema.json",
+            "identifier": "default",
+            "description": "Default permissions",
+            "windows": ["main"],
+            "permissions": ["core:default"]
+          }
+          '@ | Set-Content src-tauri/capabilities/default.json
+
+          # 自动生成一张纯色 1024x1024 PNG 并调用 tauri icon 生成标准 Windows .ico 图标
+          Add-Type -AssemblyName System.Drawing
+          $bmp = New-Object System.Drawing.Bitmap(1024, 1024)
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.Clear([System.Drawing.Color]::FromArgb(79, 140, 255))
+          $g.Dispose()
+          $bmp.Save("app-icon.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $bmp.Dispose()
+          npx tauri icon app-icon.png
 
       - uses: swatinem/rust-cache@v2
         with:
