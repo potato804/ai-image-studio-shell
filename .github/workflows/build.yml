@@ -1,0 +1,49 @@
+name: Build Shell EXE
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Init Tauri v2 Shell
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          '<!doctype html><title>shell</title>' | Set-Content dist/index.html
+          npm init -y
+          npm install -D @tauri-apps/cli@latest
+          npx tauri init --ci --app-name "ai-image-studio" --window-title "API-Image-Studio" --frontend-dist "../dist" --dev-url "http://localhost:1420" --before-dev-command "" --before-build-command ""
+          Copy-Item -Force lib.rs src-tauri/src/lib.rs
+          node -e '
+            const fs = require("fs");
+            const p = "src-tauri/tauri.conf.json";
+            const c = JSON.parse(fs.readFileSync(p, "utf8"));
+            c.identifier = "com.local.aiimagestudio";
+            c.app.windows = [];
+            c.app.security = { csp: null };
+            fs.writeFileSync(p, JSON.stringify(c, null, 2));
+          '
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Build Portable EXE
+        shell: pwsh
+        run: npx tauri build --no-bundle
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Image-Studio-Shell
+          path: src-tauri/target/release/ai-image-studio.exe
