@@ -15,24 +15,61 @@ jobs:
           node-version: 20
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Init Tauri v2 Shell
+      - name: Setup Tauri v2 Project
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
+          New-Item -ItemType Directory -Force dist, src-tauri/src | Out-Null
           '<!doctype html><title>shell</title>' | Set-Content dist/index.html
           npm init -y
-          npm install -D @tauri-apps/cli@latest
-          npx tauri init --ci --app-name "ai-image-studio" --window-title "API-Image-Studio" --frontend-dist "../dist" --dev-url "http://localhost:1420" --before-dev-command "" --before-build-command ""
+          npm install -D @tauri-apps/cli@2
           Copy-Item -Force lib.rs src-tauri/src/lib.rs
-          node -e '
-            const fs = require("fs");
-            const p = "src-tauri/tauri.conf.json";
-            const c = JSON.parse(fs.readFileSync(p, "utf8"));
-            c.identifier = "com.local.aiimagestudio";
-            c.app.windows = [];
-            c.app.security = { csp: null };
-            fs.writeFileSync(p, JSON.stringify(c, null, 2));
-          '
+
+          @'
+          fn main() {
+              ai_image_studio_lib::run()
+          }
+          '@ | Set-Content src-tauri/src/main.rs
+
+          @'
+          fn main() {
+              tauri_build::build()
+          }
+          '@ | Set-Content src-tauri/build.rs
+
+          @'
+          [package]
+          name = "ai-image-studio"
+          version = "0.1.0"
+          edition = "2021"
+
+          [lib]
+          name = "ai_image_studio_lib"
+          crate-type = ["staticlib", "cdylib", "rlib"]
+
+          [build-dependencies]
+          tauri-build = { version = "2", features = [] }
+
+          [dependencies]
+          tauri = { version = "2", features = [] }
+          '@ | Set-Content src-tauri/Cargo.toml
+
+          @'
+          {
+            "$schema": "https://schema.tauri.app/config/2",
+            "productName": "ai-image-studio",
+            "version": "0.1.0",
+            "identifier": "com.local.aiimagestudio",
+            "build": {
+              "frontendDist": "../dist"
+            },
+            "app": {
+              "windows": [],
+              "security": {
+                "csp": null
+              }
+            }
+          }
+          '@ | Set-Content src-tauri/tauri.conf.json
 
       - uses: swatinem/rust-cache@v2
         with:
